@@ -1,0 +1,21 @@
+{
+  "count": 1,
+  "headless": false,
+  "proxy": "",
+  "mail_provider": "mailcx",
+  "mailcx_domain": "",
+  "password": "",
+  "protocol_first": true,
+  "hybrid_first": true,
+  "browser_fallback": true,
+  "captcha_timeout_s": 240,
+  "accounts_jsonl": "accounts/accounts.jsonl",
+  "accounts_txt": "accounts/accounts.txt",
+  "monitor_url": "https://gh-api-monitor.gh-api-monitor-4e8c.workers.dev",
+  "monitor_admin_token": "",
+  "cf_pool_project": "backup",
+  "upload_to_monitor": true,
+  "upload_mode": "standby",
+  "upload_repo": "",
+  "upload_project": ""
+}

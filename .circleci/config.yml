@@ -1,0 +1,84 @@
+version: 2.1
+
+parameters:
+  target_minutes:
+    type: integer
+    default: 10
+  max_consec_fail:
+    type: integer
+    default: 5
+
+jobs:
+  circleci-register:
+    docker:
+      - image: cimg/python:3.11-browsers
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install dependencies and Playwright Chromium
+          command: |
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb
+            python -m pip install --upgrade pip
+            pip install -r requirements.txt
+            python -m playwright install chromium
+      - run:
+          name: Run CircleCI registration loop (10m test)
+          no_output_timeout: 12m
+          environment:
+            PYTHONUTF8: "1"
+            PYTHONIOENCODING: "utf-8"
+            GH_MONITOR_URL: "https://gh-api-monitor.gh-api-monitor-4e8c.workers.dev"
+            GH_MONITOR_ADMIN_TOKEN: "6f2945ec9a43a93e32b746cf1b8cd3d7c792b55a86f7e8da"
+            CF_POOL_PROJECT: "backup"
+            CIRCLECI_UPLOAD_MONITOR: "1"
+            CIRCLECI_UPLOAD_MODE: "standby"
+          command: |
+            set -u
+            python -m circleci_register --check-cf-pool
+
+            start_ts=$(date +%s)
+            total_sec=$(( << pipeline.parameters.target_minutes >> * 60 ))
+            stop_ts=$(( start_ts + total_sec ))
+            attempted=0
+            consec_fail=0
+            max_fail=<< pipeline.parameters.max_consec_fail >>
+
+            count_accounts() {
+              if [ -f accounts/accounts.jsonl ]; then
+                wc -l < accounts/accounts.jsonl | tr -d ' '
+              else
+                echo 0
+              fi
+            }
+
+            echo "CircleCI register time-boxed test: budget=<< pipeline.parameters.target_minutes >>m (${total_sec}s), max_consec_fail=${max_fail}"
+            while true; do
+              now_ts=$(date +%s)
+              remaining=$(( stop_ts - now_ts ))
+              if [ "$remaining" -le 0 ]; then
+                echo "Reached << pipeline.parameters.target_minutes >>m test budget; exiting cleanly."
+                break
+              fi
+              attempted=$(( attempted + 1 ))
+              before=$(count_accounts)
+              echo "=== Iteration #${attempted} (remaining=${remaining}s, consec_fail=${consec_fail}, accounts=${before}) ==="
+              timeout "$remaining" bash register.sh -n 1 --captcha-timeout 240 || true
+              after=$(count_accounts)
+              if [ "$after" -gt "$before" ]; then
+                consec_fail=0
+              else
+                consec_fail=$(( consec_fail + 1 ))
+                if [ "$consec_fail" -ge "$max_fail" ]; then
+                  echo "Aborting after ${consec_fail} consecutive failures."
+                  break
+                fi
+              fi
+            done
+            echo "Done: attempted=${attempted}, total_accounts=$(count_accounts)"
+
+workflows:
+  register-test:
+    jobs:
+      - circleci-register

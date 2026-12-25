@@ -1,0 +1,7 @@
+config.json
+accounts/
+profiles/
+debug_dumps/
+__pycache__/
+*.pyc
+.env
